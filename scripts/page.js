@@ -8,22 +8,26 @@ const number = (n) => n.toLocaleString("en-GB");
 const dayName = (date, options) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...options });
 const count = (n) => `${n ? number(n) : "No"} contribution${n === 1 ? "" : "s"}`;
 
-let days = SAVED;
+// the same weeks the ship carries
+const onDeck = (all) => stacks(all).flat().filter(Boolean);
+
+let days = onDeck(SAVED);
 let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 let stage;
 let flight = [];
 let began;
+let drawings = 0;
 let picked;
 let month;
 
 async function newestCalendar() {
   try {
-    const res = await fetch(CALENDAR, { signal: AbortSignal.timeout(2000) });
+    const res = await fetch(CALENDAR, { signal: AbortSignal.timeout(10_000) });
     const fresh = await res.json();
     const usable = Array.isArray(fresh) && fresh.length >= 300 && fresh.every((d) => /^\d{4}-\d\d-\d\d$/.test(d.date) && Number.isInteger(d.count));
-    return usable && fresh.at(-1).date >= SAVED.at(-1).date ? fresh : SAVED;
+    if (usable && fresh.at(-1).date >= SAVED.at(-1).date) return onDeck(fresh);
   } catch {
-    return SAVED; // offline, or GitHub is having a moment
+    // offline, or GitHub is having a moment: the saved calendar will do
   }
 }
 
@@ -37,6 +41,10 @@ function layers(svg) {
     const layer = svg.cloneNode(false);
     for (const attribute of ["role", "aria-label", "width", "height"]) layer.removeAttribute(attribute);
     layer.setAttribute("class", name);
+    if (parts.some((part) => part.querySelector(".month"))) {
+      layer.setAttribute("role", "group");
+      layer.setAttribute("aria-label", "Months");
+    } else layer.setAttribute("aria-hidden", "true");
     layer.append(...parts);
     return layer;
   };
@@ -81,11 +89,12 @@ function layers(svg) {
 function draw() {
   const old = stage;
   const holder = document.createElement("div");
+  const own = `${theme}${++drawings}-`;
   // both ships are on the page while one fades out, so their ids must differ
   holder.innerHTML = renderVoyage(days, theme, { interactive: true })
-    .replace(/\bid="/g, `id="${theme}-`)
-    .replace(/url\(#/g, `url(#${theme}-`)
-    .replace(/href="#/g, `href="#${theme}-`);
+    .replace(/\bid="/g, `id="${own}`)
+    .replace(/url\(#/g, `url(#${own}`)
+    .replace(/href="#/g, `href="#${own}`);
   stage = layers(holder.firstChild);
   scene.prepend(stage);
   for (const label of stage.querySelectorAll(".month")) {
@@ -106,24 +115,28 @@ function draw() {
   $("theme").textContent = theme === "dark" ? "Day" : "Night";
   $("theme").setAttribute("aria-label", theme === "dark" ? "Switch to day" : "Switch to night");
   showMonth(month);
+  const again = picked;
+  picked = undefined;
+  pick(again);
 }
 
 // ---------- days ----------
 
 function pick(date, { bring = false } = {}) {
-  if (date === picked && stage.querySelector(".pick")) return;
+  if (date === picked) return;
   stage.querySelector(".pick")?.remove();
   picked = date;
   tip.classList.toggle("on", Boolean(date));
   if (!date) return;
   const box = stage.querySelector(`.day[data-date="${date}"]`);
   const { x, y, width, height } = box.getBBox();
+  const onBoard = getComputedStyle(box.parentNode).opacity !== "0"; // today may still hang under the helicopter
   const lifted = box.cloneNode(true);
   lifted.setAttribute("class", "pick");
   lifted.removeAttribute("data-date");
   lifted.style.cssText = `opacity:1;transform-origin:${x + width / 2}px ${y + height / 2}px;transform:translateY(-3px) scale(1.55);filter:drop-shadow(0 2px 3px #0009)`;
-  stage.querySelector(".cargo").append(lifted);
-  if (!calm) lifted.animate([{ transform: "none" }, { transform: "translateY(-3px) scale(1.55)" }], { duration: 130, easing: "ease-out" });
+  if (onBoard) stage.querySelector(".cargo").append(lifted);
+  if (onBoard && !calm) lifted.animate([{ transform: "none" }, { transform: "translateY(-3px) scale(1.55)" }], { duration: 130, easing: "ease-out" });
 
   const day = days.find((d) => d.date === date);
   const big = document.createElement("b");
@@ -133,6 +146,12 @@ function pick(date, { bring = false } = {}) {
     const at = box.getBoundingClientRect();
     if (at.left < 60 || at.right > innerWidth - 60) sea.scrollLeft += at.left - innerWidth / 2;
   }
+  placeTip();
+}
+
+function placeTip() {
+  if (!picked) return;
+  const box = stage.querySelector(`.day[data-date="${picked}"]`);
   const at = box.getBoundingClientRect();
   const half = tip.offsetWidth / 2;
   const left = Math.min(innerWidth - half - 12, Math.max(half + 12, at.left + at.width / 2));
@@ -152,7 +171,7 @@ function showMonth(next) {
   }
   if (!month) {
     const total = days.reduce((sum, d) => sum + d.count, 0);
-    note.textContent = `${number(Math.floor(total / 1000) * 1000)}+ contributions in a year. ${matchMedia("(hover: none)").matches ? "Tap" : "Point at"} a container, or pick a month.`;
+    note.textContent = `${about(total)} contributions in a year. ${matchMedia("(hover: none)").matches ? "Tap" : "Point at"} a container, or pick a month.`;
     return;
   }
   const inMonth = days.filter((d) => d.date.startsWith(month));
@@ -160,7 +179,11 @@ function showMonth(next) {
   const all = document.createElement("button");
   all.type = "button";
   all.textContent = "Whole year";
-  all.onclick = () => showMonth();
+  all.onclick = () => {
+    const label = stage.querySelector(".month.on");
+    showMonth();
+    label.focus({ preventScroll: true });
+  };
   note.replaceChildren(
     `${dayName(`${month}-01`, { month: "long" })}: ${count(inMonth.reduce((sum, d) => sum + d.count, 0))}. Busiest day: ${dayName(best.date, { weekday: "long", day: "numeric", month: "long" })}, with ${number(best.count)}.`,
     all,
@@ -175,7 +198,11 @@ function aim(event) {
   const lamp = stage.querySelector(".flash");
   if (!lamp) return;
   const at = lamp.getBoundingClientRect();
-  const wanted = (Math.atan2(event.clientY - at.top - at.height / 2, event.clientX - at.left - at.width / 2) * 180) / Math.PI;
+  const sceneAt = scene.getBoundingClientRect();
+  let x = at.left + at.width / 2;
+  // once the lighthouse has sailed out on the left, its copy is the one in view
+  if (x < sceneAt.left) x -= (parseFloat(lamp.closest(".slide").style.getPropertyValue("--far")) / 100) * sceneAt.width;
+  const wanted = (Math.atan2(event.clientY - at.top - at.height / 2, event.clientX - x) * 180) / Math.PI;
   angle += ((((wanted - angle) % 360) + 540) % 360) - 180; // the short way round
   const [front, back] = stage.querySelectorAll(".beam");
   front.style.transform = `rotate(${angle}deg)`;
@@ -246,45 +273,47 @@ function dive(serpent) {
 
 // ---------- listening ----------
 
-sea.addEventListener("pointermove", (event) => {
-  if (event.pointerType === "mouse") aim(event);
-  const date = event.target.closest(".day")?.dataset.date;
-  if (event.pointerType === "mouse") {
-    if (date) pick(date);
-    else if (!event.target.closest(".cargo")) pick();
-  }
-});
-sea.addEventListener("pointerleave", () => pick());
-sea.addEventListener("scroll", () => pick(), { passive: true });
-sea.addEventListener("click", (event) => {
-  const hit = (name) => event.target.closest(name);
-  aim(event);
-  if (hit(".month")) showMonth(hit(".month").dataset.month === month ? undefined : hit(".month").dataset.month);
-  else if (hit(".fly")) flyAgain();
-  else if (hit(".horn")) horn();
-  else if (hit(".serpent")) dive(hit(".serpent"));
-  pick(hit(".day")?.dataset.date);
-});
-sea.addEventListener("keydown", (event) => {
-  const label = event.target.closest?.(".month");
-  if (label && (event.key === "Enter" || event.key === " ")) {
+function listen() {
+  sea.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse") aim(event);
+    const date = event.target.closest(".day")?.dataset.date;
+    if (event.pointerType === "mouse") {
+      if (date) pick(date);
+      else if (!event.target.closest(".cargo")) pick();
+    }
+  });
+  sea.addEventListener("pointerleave", () => pick());
+  sea.addEventListener("scroll", placeTip, { passive: true });
+  sea.addEventListener("click", (event) => {
+    const hit = (name) => event.target.closest(name);
+    aim(event);
+    if (hit(".month")) showMonth(hit(".month").dataset.month === month ? undefined : hit(".month").dataset.month);
+    else if (hit(".fly")) flyAgain();
+    else if (hit(".horn")) horn();
+    else if (hit(".serpent")) dive(hit(".serpent"));
+    pick(hit(".day")?.dataset.date);
+  });
+  sea.addEventListener("keydown", (event) => {
+    const label = event.target.closest?.(".month");
+    if (label && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      const same = label.dataset.month === month;
+      return showMonth(same ? undefined : label.dataset.month);
+    }
+    if (event.key === "Escape") return pick(), showMonth();
+    const step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: 1, ArrowDown: -1 }[event.key];
+    if (!step) return;
     event.preventDefault();
-    const same = label.dataset.month === month;
-    return showMonth(same ? undefined : label.dataset.month);
-  }
-  if (event.key === "Escape") return pick(), showMonth();
-  const step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: 1, ArrowDown: -1 }[event.key];
-  if (!step) return;
-  event.preventDefault();
-  const from = days.findIndex((d) => d.date === picked);
-  const to = from < 0 ? days.length - 1 : Math.min(days.length - 1, Math.max(0, from + step));
-  pick(days[to].date, { bring: true });
-});
-$("theme").addEventListener("click", () => {
-  theme = theme === "dark" ? "light" : "dark";
-  pick();
-  draw();
-});
+    const from = days.findIndex((d) => d.date === picked);
+    const to = from < 0 ? days.length - 1 : Math.min(days.length - 1, Math.max(0, from + step));
+    pick(days[to].date, { bring: true });
+  });
+  $("theme").addEventListener("click", () => {
+    theme = theme === "dark" ? "light" : "dark";
+    pick();
+    draw();
+  });
+}
 
 // On a computer that cannot keep up, the background holds still and everything
 // that answers to a click keeps working.
@@ -309,7 +338,17 @@ function watchPace() {
 
 document.querySelector("h1").innerHTML = lettering("display", "Mattias Åsell", 80, -12);
 document.documentElement.dataset.theme = theme;
-days = await newestCalendar();
+const newest = newestCalendar();
+days = (await Promise.race([newest, new Promise((done) => setTimeout(done, 600))])) ?? days;
 draw();
+listen();
 sea.scrollLeft = sea.scrollWidth; // on a phone, start at the bow with the newest weeks
 watchPace();
+
+// a slow answer swaps the cargo while the ship keeps sailing
+const late = await newest;
+if (late && late !== days) {
+  days = late;
+  if (!days.some((day) => day.date === picked)) pick();
+  draw();
+}

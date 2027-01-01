@@ -391,6 +391,9 @@ function stacks(days) {
   return weeks.slice(-COLS);
 }
 
+// GitHub's own total moves by a percent or two from hour to hour
+export const about = (total) => (total >= 2000 ? `${(Math.floor(total / 1000) * 1000).toLocaleString("en-US")}+` : total.toLocaleString("en-US"));
+
 const slot = (col, row) => [CARGO.x + col * CARGO.px, DECK - (row + 1) * CARGO.py];
 
 function container(x, y, color, night, ribbed) {
@@ -644,7 +647,7 @@ const STYLE = `
 .hump{animation:hump 2s ease-in-out infinite}.head{animation-name:nod}.tongue{animation:blink 1.300s linear infinite}
 .wheel{animation:spin 50s linear infinite}
 .cloud{animation:cloud ease-in-out infinite}.gull{animation:glide 15s ease-in-out infinite}.flap{animation:flap .55s ease-in-out infinite alternate}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.serpent{transform:translateX(640px)}}
 `;
 
 // A browser does not always tell a picture that the reader asked for less
@@ -668,8 +671,7 @@ export function renderVoyage(input, themeName, { still = false, interactive = fa
   const heli = helicopter(todayColor, night, todaySlot, swellDelay(weeks.length - 1), interactive && today.date);
   const vessel = ship(t, night, weeks, interactive);
 
-  // GitHub's own total moves by a percent or two from hour to hour
-  const number = total >= 2000 ? `${(Math.floor(total / 1000) * 1000).toLocaleString("en-US")}+` : total.toLocaleString("en-US");
+  const number = about(total);
   const label = `Mattias Åsell. Building Ankra in Stockholm. ${number} contributions drawn as containers on a ship, one per day.`;
 
   const defs = [
