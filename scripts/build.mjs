@@ -1,4 +1,4 @@
-// node scripts/build.mjs <login> <outDir> [lastGood.json]
+// GITHUB_TOKEN=... node scripts/build.mjs <login> <outDir> [lastGood.json]
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ const MAX_AGE_DAYS = 3;
 
 let days;
 try {
-  days = await fetchCalendar(login);
+  days = await fetchCalendar(login, process.env.GITHUB_TOKEN);
 } catch (error) {
   if (!lastGood || !existsSync(lastGood)) throw error;
   days = JSON.parse(await readFile(lastGood, "utf8"));
@@ -23,13 +23,16 @@ try {
   console.log(`::warning::no calendar from GitHub (${error.message}), drawing the last good one`);
 }
 
+console.log(`${days.reduce((sum, day) => sum + day.count, 0)} contributions, ${days.at(-1).count} of them on ${days.at(-1).date}`);
+
 await mkdir(outDir, { recursive: true });
 await writeFile(join(outDir, "calendar.json"), JSON.stringify(days));
-for (const theme of ["dark", "light"]) {
-  for (const still of [false, true]) {
-    const name = `voyage-${theme}${still ? "-still" : ""}.svg`;
-    const svg = renderVoyage(days, theme, { still });
-    await writeFile(join(outDir, name), svg);
-    console.log(`${name} ${(svg.length / 1024).toFixed(0)} KB`);
-  }
+const pictures = {
+  "voyage-dark.svg": renderVoyage(days, "dark"),
+  "voyage-light.svg": renderVoyage(days, "light"),
+  "voyage-still.svg": renderVoyage(days, "dark", { still: true }),
+};
+for (const [name, svg] of Object.entries(pictures)) {
+  await writeFile(join(outDir, name), svg);
+  console.log(`${name} ${(svg.length / 1024).toFixed(0)} KB`);
 }
