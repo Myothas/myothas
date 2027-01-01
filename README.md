@@ -1,4 +1,4 @@
-<a href="https://ankra.ai">
+<a href="https://myothas.ankra.page">
   <picture>
     <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="https://github.com/Myothas/myothas/raw/output/voyage-dark-still.svg" />
     <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/Myothas/myothas/raw/output/voyage-light-still.svg" />

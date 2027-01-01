@@ -3,7 +3,6 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fetchCalendar } from "./calendar.mjs";
-import { renderPage } from "./page.mjs";
 import { renderVoyage } from "./voyage.mjs";
 
 const [login, outDir, lastGood] = process.argv.slice(2);
@@ -34,4 +33,3 @@ for (const theme of ["dark", "light"]) {
     console.log(`${name} ${(svg.length / 1024).toFixed(0)} KB`);
   }
 }
-await writeFile(join(outDir, "index.html"), renderPage(days));
