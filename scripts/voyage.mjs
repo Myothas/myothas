@@ -6,12 +6,11 @@
 // GitHub serves these files with `default-src 'none'; style-src 'unsafe-inline'`,
 // so there are no scripts, no fonts and no embedded images in the output:
 // letters are outlines (glyphs.json) and everything moves with CSS.
+//
+// `interactive` draws the same scene for the page people can play with: every
+// container and month can be found by script, and the words are left to the page.
 
-import { readFileSync } from "node:fs";
-
-const load = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
-const FONTS = load("./glyphs.json");
-const LOGO = load("./ankra-logo.json");
+import { FONTS, LOGO } from "./assets.mjs";
 
 const W = 1280;
 const H = 640;
@@ -44,7 +43,6 @@ const THEMES = {
     pine: ["#0d2530", "#0a1f29"],
     title: "#ffffff",
     sub: "#c6d6ea",
-    muted: "#9db2cc",
     hullText: "#9fb1d3",
   },
   light: {
@@ -68,7 +66,6 @@ const THEMES = {
     pine: ["#3f7a58", "#33694c"],
     title: "#0b2344",
     sub: "#12345f",
-    muted: "#e4f2fb",
     hullText: "#c9d8f2",
   },
 };
@@ -125,6 +122,12 @@ function text(font, string, size, x, y, { fill, anchor = "start", spacing = 0, o
   return `<g fill="${fill}"${extra} transform="translate(${r1(left)} ${r1(y)}) scale(${size / 1000})">${body.join("")}</g>`;
 }
 
+// one line of outlined letters as its own small picture, for the page's heading
+export function lettering(font, string, size, spacing = 0) {
+  const width = Math.ceil(measure(font, string, size, spacing));
+  return `<svg viewBox="0 0 ${width} ${size}" width="${width}" height="${size}" aria-hidden="true">${text(font, string, size, 0, size * 0.97, { fill: "currentColor", spacing })}</svg>`;
+}
+
 const logo = (part, x, y, height, fill) => {
   const { h, body } = LOGO[part];
   return `<g fill="${fill}" transform="translate(${r1(x)} ${r1(y)}) scale(${(height / h).toFixed(4)})">${body}</g>`;
@@ -147,7 +150,7 @@ const scroll = (id, width, seconds, body) =>
 function nightSky() {
   const rnd = random(7);
   const stars = [[], [], []];
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 80; i++) {
     const y = rnd() ** 1.5 * 265;
     const r = rnd() < 0.1 ? 1.5 : 0.5 + rnd() * 0.6;
     stars[i % 3].push(`<circle cx="${r1(rnd() * W)}" cy="${r1(y)}" r="${r1(r)}"/>`);
@@ -177,7 +180,7 @@ function nightSky() {
     ...stars.map((s, i) => `<g fill="#dfeaff" class="tw t${i}">${s.join("")}</g>`),
     `<g class="aurora a0">${curtain(21, { fill: "violet", from: 380, to: 1330, step: 15, base: 168, sway: 26, tall: 200, width: 30, alpha: 0.5 })}</g>`,
     `<g class="aurora a1">${curtain(4, { fill: "green", from: 430, to: 1330, step: 9, base: 205, sway: 30, tall: 190, width: 17, alpha: 0.75 })}</g>`,
-    `<g class="aurora a2">${curtain(33, { fill: "teal", from: -60, to: 760, step: 13, base: 246, sway: 18, tall: 130, width: 22, alpha: 0.42 })}</g>`,
+    `<g class="aurora a2">${curtain(33, { fill: "teal", from: 300, to: 980, step: 13, base: 240, sway: 16, tall: 120, width: 24, alpha: 0.3 })}</g>`,
     `<g class="shoot"><path d="M0 0L-120 34" stroke="url(#trail)" stroke-width="2" stroke-linecap="round"/></g>`,
   ].join("");
 }
@@ -191,10 +194,8 @@ function daySky() {
     `<circle cx="960" cy="104" r="190" fill="url(#sun)"/><circle cx="960" cy="104" r="38" fill="#fff6d2"/>`,
     cloud(700, 74, 0.8, 190),
     cloud(1210, 210, 0.95, 150),
-    cloud(560, 222, 0.5, 230),
     gull(742, 176, 1, 0.3),
     gull(786, 198, 0.75, 1.1),
-    gull(700, 205, 0.6, 1.9),
   ].join("");
 }
 
@@ -207,7 +208,7 @@ function city(t, night) {
   const lights = [[], [], []];
   const y = HORIZON + 2;
   const add = (d, fill) => shapes.push(`<path d="${d}" fill="${fill}"/>`);
-  const windows = (x, top, w, h, gx = 6, gy = 7, chance = night ? 0.5 : 0.8) => {
+  const windows = (x, top, w, h, gx = 6, gy = 7, chance = night ? 0.26 : 0.55) => {
     for (let wx = x + 3; wx < x + w - 3; wx += gx)
       for (let wy = top + 4; wy < y - 5; wy += gy)
         if (wy < top + h && rnd() < chance) lights[Math.floor(rnd() * 3)].push(`M${r1(wx)} ${r1(wy)}h2v2.8h-2z`);
@@ -290,7 +291,7 @@ function city(t, night) {
     );
   }
 
-  const glass = lights.map((l, i) => `<path class="win w${i}" d="${l.join("")}" fill="${t.cityLight}"/>`).join("");
+  const glass = lights.map((l, i) => `<path d="${l.join("")}" fill="${t.cityLight}"/>`).join("");
   return scroll("city", width, 560, shapes.join("") + glass);
 }
 
@@ -328,8 +329,9 @@ function islands(t, night) {
   const lx = 1068;
   island(980, 190, 15, 4);
   const lamp = y - 86;
+  const light = [];
   if (night)
-    out.push(
+    light.push(
       `<g transform="translate(${lx} ${lamp})"><g class="beam"><path d="M0 0L620-58V58z" fill="url(#beam)"/></g><g class="beam back"><path d="M0 0L620-46V46z" fill="url(#beam)"/></g></g>`,
     );
   out.push(
@@ -338,7 +340,7 @@ function islands(t, night) {
     `<path fill="#1c2738" d="M${lx - 9} ${y - 78}h18v-2.500h-18zM${lx - 6.500} ${y - 92}L${lx} ${y - 99}l6.500 7z"/>`,
     `<path fill="${night ? "#fff2c0" : "#ffe08a"}" d="M${lx - 5} ${y - 80.500}h10v-11.500h-10z"/>`,
   );
-  if (night) out.push(`<circle class="flash" cx="${lx}" cy="${lamp}" r="46" fill="url(#lamp)"/>`);
+  if (night) light.push(`<circle class="flash" cx="${lx}" cy="${lamp}" r="46" fill="url(#lamp)"/>`);
 
   island(1290, 90, 7, 4);
   island(1560, 260, 15, 15);
@@ -351,7 +353,7 @@ function islands(t, night) {
       out.push(
         `<g transform="translate(${x} ${y + 7}) scale(${s})"><path fill="#fff" d="M1-4V-44C12-30 18-16 19-4zM-2-4V-38C-10-26-13-14-13-4z"/><path fill="#244a73" d="M-17-3H22L16 4H-12z"/></g>`,
       );
-  return scroll("isles", width, 260, out.join(""));
+  return (night ? scroll("light", width, 260, light.join("")) : "") + scroll("isles", width, 260, out.join(""));
 }
 
 // ---------- water ----------
@@ -389,16 +391,18 @@ function stacks(days) {
   return weeks.slice(-COLS);
 }
 
+// GitHub's own total moves by a percent or two from hour to hour
+export const about = (total) => (total >= 2000 ? `${(Math.floor(total / 1000) * 1000).toLocaleString("en-US")}+` : total.toLocaleString("en-US"));
+
 const slot = (col, row) => [CARGO.x + col * CARGO.px, DECK - (row + 1) * CARGO.py];
 
-function container(x, y, color, night) {
+function container(x, y, color, night, ribbed) {
   const { w, h } = CARGO;
   const ribs = [3.6, 6.9, 10.2, 13.4].map((v) => `M${r1(x + v)} ${r1(y + 2.6)}v${h - 5.2}`).join("");
   return [
     `<path fill="${color}" d="M${r1(x)} ${r1(y)}h${w}v${h}h-${w}z"/>`,
-    `<path d="${ribs}" stroke="#000" stroke-opacity="${night ? 0.2 : 0.13}" stroke-width="1.100"/>`,
-    `<path fill="#fff" fill-opacity=".28" d="M${r1(x)} ${r1(y)}h${w}v1.500h-${w}z"/>`,
-    `<path fill="#000" fill-opacity=".24" d="M${r1(x)} ${r1(y + h - 1.6)}h${w}v1.600h-${w}z"/>`,
+    ribbed ? `<path d="${ribs}" stroke="#000" stroke-opacity="${night ? 0.12 : 0.08}" stroke-width="1.100"/>` : "",
+    `<path fill="#fff" fill-opacity=".16" d="M${r1(x)} ${r1(y)}h${w}v1.300h-${w}z"/>`,
   ].join("");
 }
 
@@ -409,69 +413,40 @@ const openColor = (night) => (night ? "#0a1226" : "#dfe8f1");
 
 function emptyFrame(x, y, night) {
   const { w, h } = CARGO;
-  return `<path fill="${openColor(night)}" stroke="${night ? "#3c4c78" : "#9fb2c8"}" stroke-width="1" d="M${r1(x + 0.5)} ${r1(y + 0.5)}h${w - 1}v${h - 1}h-${w - 1}zM${r1(x + 1)} ${r1(y + 1)}l${w - 2} ${h - 2}M${r1(x + w - 1)} ${r1(y + 1)}l-${w - 2} ${h - 2}"/>`;
+  return `<path fill="${openColor(night)}" stroke="${night ? "#2c3a62" : "#b9c8d8"}" d="M${r1(x + 0.5)} ${r1(y + 0.5)}h${w - 1}v${h - 1}h-${w - 1}z"/>`;
 }
 
-function cargo(weeks, colorOf, heat, t, night) {
+function cargo(weeks, colorOf, t, night, interactive) {
   const { w, h, dx, dy, px } = CARGO;
-  const heights = weeks.map((week) => week.length);
   const columns = weeks.map((week, col) => {
-    const parts = [];
-    const halos = [];
-    for (let row = 0; row < week.length; row++) {
-      const day = week[row];
-      if (!day) continue;
+    const boxes = week.map((day, row) => {
+      if (!day || day.last) return ""; // the helicopter brings the last one
       const [x, y] = slot(col, row);
-      if (day.last) continue; // the helicopter brings this one
-      const color = day.count ? colorOf(day.count) : null;
-      const open = color ?? openColor(night);
-      if ((heights[col + 1] ?? 0) <= row || weeks[col + 1]?.[row]?.last)
-        parts.push(`<path fill="${mix(open, "#000000", 0.42)}" d="M${r1(x + w)} ${r1(y)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/>`);
-      if (row === week.length - 1 || week[row + 1]?.last)
-        parts.push(`<path fill="${mix(open, "#ffffff", 0.3)}" d="M${r1(x)} ${r1(y)}l${dx} ${dy}h${w}l-${dx} ${-dy}z"/>`);
-      if (color) {
-        parts.push(container(x, y, color, night));
-        if (night && heat(day.count) > 0.62)
-          halos.push(`<circle cx="${r1(x + w / 2)}" cy="${r1(y + h / 2)}" r="${r1(18 + 26 * heat(day.count))}" fill="url(#hot)"/>`);
-      } else {
-        // a day off is an empty frame, so the stack above it still stands
-        parts.push(emptyFrame(x, y, night));
-      }
-    }
+      const color = day.count ? colorOf(day.count) : openColor(night);
+      const beside = weeks[col + 1]?.[row];
+      const above = week[row + 1];
+      const side = !beside || beside.last ? `<path fill="${mix(color, "#000000", 0.42)}" d="M${r1(x + w)} ${r1(y)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/>` : "";
+      const top = !above || above.last ? `<path fill="${mix(color, "#ffffff", 0.26)}" d="M${r1(x)} ${r1(y)}l${dx} ${dy}h${w}l-${dx} ${-dy}z"/>` : "";
+      const front = day.count ? container(x, y, color, night, interactive) : emptyFrame(x, y, night);
+      return interactive ? `<g class="day" data-date="${day.date}">${side}${top}${front}</g>` : side + top + front;
+    });
     const rows = week.findLastIndex((d) => d && !d.last) + 1;
     const [bx, by] = slot(col, rows - 1);
     const backing = rows ? `<path fill="${night ? "#0a1024" : "#a8743f"}" d="M${r1(bx)} ${r1(by + 1)}h${px}V${DECK}h-${px}z"/>` : "";
-    return { body: backing + parts.join(""), halos: halos.join(""), col };
+    return backing + boxes.join("");
   });
   const delay = (col) => `style="animation-delay:${(0.25 + col * 0.055).toFixed(2)}s,${swellDelay(col)}s"`;
-  return (
-    columns.map((c) => `<g class="col" ${delay(c.col)}>${c.body}</g>`).join("") +
-    `<g class="halos">${columns.map((c) => c.halos).join("")}</g>`
-  );
+  return columns.map((body, col) => `<g class="col" ${delay(col)}>${body}</g>`).join("");
 }
 
 function reflections(weeks, colorOf, night) {
-  const rnd = random(99);
-  const bands = [[], [], []];
-  weeks.forEach((week, col) => {
+  const columns = weeks.map((week, col) => {
     const counts = week.filter(Boolean).map((d) => d.count);
     const mean = counts.reduce((a, b) => a + b, 0) / Math.max(1, counts.length);
-    const color = mean ? colorOf(mean) : night ? "#0a1226" : "#dfe8f1";
     const [x] = slot(col, 0);
-    bands.forEach((band, b) => {
-      let d = "";
-      for (let i = 0; i < 3; i++) {
-        const y = 534 + b * 15 + i * 5 + rnd() * 2;
-        const width = (CARGO.w - 2) * (1 - b * 0.18) * (0.5 + rnd() * 0.65);
-        d += `M${r1(x + CARGO.w / 2 - width / 2 + (rnd() - 0.5) * 9)} ${r1(y)}h${r1(width)}`;
-      }
-      band.push(`<path d="${d}" stroke="${color}"/>`);
-    });
+    return `<path fill="${mean ? colorOf(mean) : openColor(night)}" d="M${r1(x)} 530h${CARGO.px}v46h-${CARGO.px}z"/>`;
   });
-  const strength = night ? [0.62, 0.4, 0.2] : [0.5, 0.3, 0.14];
-  return bands
-    .map((b, i) => `<g class="ref f${i}" fill="none" stroke-width="2.600" stroke-linecap="round" opacity="${strength[i]}">${b.join("")}</g>`)
-    .join("");
+  return `<g class="ref" mask="url(#fade)" opacity="${night ? 0.5 : 0.34}">${columns.join("")}</g>`;
 }
 
 // ---------- the ship ----------
@@ -485,7 +460,7 @@ function flag() {
   return `<path d="M44 392v56" stroke="#9fb0cc" stroke-width="2.200"/><g transform="translate(43 394)">${slices.join("")}</g>`;
 }
 
-function ship(t, night, weeks) {
+function ship(t, night, weeks, interactive) {
   const hull =
     "M38 444H190L198 453H1142L1158 443L1252 431C1240 462 1216 490 1204 520L1200 540H78C56 524 42 500 38 470Z";
   const rnd = random(3);
@@ -497,6 +472,7 @@ function ship(t, night, weeks) {
   };
 
   const house = [
+    `<g class="horn">`,
     // funnel
     `<path fill="${night ? "#2e3f78" : "#2b4a86"}" d="M50 446V318L54 306H86L90 318V446z"/><path fill="${t.boot}" d="M50.700 316L54 306H86L89.300 316z"/>`,
     logo("symbol", 57.5, 326, 28, "#fff"),
@@ -515,12 +491,12 @@ function ship(t, night, weeks) {
     // mast, radar, lights
     `<path d="M128 290V250M118 270H138M128 262H138" stroke="${t.houseShade}" stroke-width="2.400" fill="none"/>`,
     `<g transform="translate(128 260)"><path class="radar" fill="${t.house}" d="M-17-2.500h34v4h-34z"/></g>`,
-    `<circle class="blink" cx="128" cy="248" r="2.600" fill="#ff5a5a"/>`,
+    `<circle class="blink" cx="128" cy="248" r="2.600" fill="#ff5a5a"/></g>`,
   ].join("");
 
   const months = [];
   let previous = -1;
-  weeks.forEach((week, col) => {
+  if (interactive) weeks.forEach((week, col) => {
     const first = week.find((d) => d && d.date.endsWith("-01"));
     if (!first) return;
     const month = Number(first.date.slice(5, 7)) - 1;
@@ -528,8 +504,7 @@ function ship(t, night, weeks) {
     previous = month;
     const x = CARGO.x + col * CARGO.px;
     months.push(
-      `<path d="M${r1(x + 1)} 456v10" stroke="${t.hullText}" stroke-opacity=".6" stroke-width="1.200"/>`,
-      text("text", MONTHS[month], 12.5, x + 5, 467, { fill: t.hullText }),
+      `<g class="month" data-month="${first.date.slice(0, 7)}"><path fill="#fff" fill-opacity="0" d="M${r1(x - 4)} 454h66v22h-66z"/>${text("text", MONTHS[month], 13, x + 2, 467, { fill: t.hullText })}</g>`,
     );
   });
 
@@ -546,7 +521,6 @@ function ship(t, night, weeks) {
       `<path d="${hull}" fill="url(#hull)"/>`,
       `<g clip-path="url(#hullClip)"><path fill="${t.boot}" d="M30 509H1260V545H30z"/><path fill="#fff" fill-opacity=".75" d="M30 506.500H1260V509H30z"/><path fill="#000" fill-opacity=".16" d="M1142 430C1180 470 1188 500 1190 545H1270V420z"/></g>`,
       `<path d="M38 444H190L198 453H1142L1158 443L1252 431" fill="none" stroke="${t.hullEdge}" stroke-width="2.200"/>`,
-      `<path d="M1160 441V434M1176 439V431M1192 437V429M1208 435V427M1224 433V425M1240 431V423M1158 434L1242 423" stroke="${t.hullEdge}" stroke-width="1.300" fill="none"/>`,
       // fore mast and anchor
       `<path d="M1186 438V372M1178 392H1194" stroke="${t.houseShade}" stroke-width="2.600"/><circle class="blink b2" cx="1186" cy="370" r="3" fill="#fff6cf"/>`,
       `<g transform="translate(1196 470)" stroke="${t.livery}" stroke-width="2.400" fill="none" stroke-linecap="round"><circle cy="-8" r="2.600"/><path d="M0-5V10M-5-1H5M-8 4C-7 10-3 11 0 11C3 11 7 10 8 4"/></g>`,
@@ -570,7 +544,7 @@ function ship(t, night, weeks) {
 
 const CABLE = 64;
 
-function helicopter(load, night, slotAt, swell) {
+function helicopter(load, night, slotAt, swell, date) {
   const color = load ?? openColor(night);
   const [x, y] = slotAt;
   const hold = 148;
@@ -578,7 +552,7 @@ function helicopter(load, night, slotAt, swell) {
   const cx = x + CARGO.w / 2;
   const box = (px, py) => {
     const { w, h, dx, dy } = CARGO;
-    return `<path fill="${mix(color, "#000000", 0.42)}" d="M${r1(px + w)} ${r1(py)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/><path fill="${mix(color, "#ffffff", 0.3)}" d="M${r1(px)} ${r1(py)}l${dx} ${dy}h${w}l-${dx} ${-dy}z"/>${load ? container(px, py, color, night) : emptyFrame(px, py, night)}`;
+    return `<path fill="${mix(color, "#000000", 0.42)}" d="M${r1(px + w)} ${r1(py)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/><path fill="${mix(color, "#ffffff", 0.3)}" d="M${r1(px)} ${r1(py)}l${dx} ${dy}h${w}l-${dx} ${-dy}z"/>${load ? container(px, py, color, night, Boolean(date)) : emptyFrame(px, py, night)}`;
   };
   const body = night ? "#e8edf7" : "#ffffff";
   const aircraft = [
@@ -593,9 +567,9 @@ function helicopter(load, night, slotAt, swell) {
     `<circle class="blink b3" cx="-4" cy="16" r="2.600" fill="#ff4d4d"/>`,
   ].join("");
   return {
-    placed: `<g class="placed" style="animation-delay:0s,${swell}s">${box(x, y)}</g>`,
+    placed: `<g class="placed" style="animation-delay:0s,${swell}s">${date ? `<g class="day" data-date="${date}">${box(x, y)}</g>` : box(x, y)}</g>`,
     css: `@keyframes fly{0%,30%{transform:translate(330px,-60px)}52%{transform:translate(0,${r1(drop * 0.35)}px)}64%,69%{transform:translate(0,${drop}px)}100%{transform:none}}`,
-    body: `<g transform="translate(${r1(cx)} ${hold})"><g class="fly"><g class="hover">${aircraft}</g></g></g>`,
+    body: `<g transform="translate(${r1(cx)} ${hold})"><g class="fly"><g class="hover">${date ? `<path fill="#fff" fill-opacity="0" d="M-70-32H84V26H-70z"/>` : ""}${aircraft}</g></g></g>`,
   };
 }
 
@@ -612,7 +586,7 @@ function serpent() {
   parts.push(
     `<g class="hump head" style="animation-delay:-3s"><path class="tongue" d="M14 4h10l5-3M24 4l5 3" stroke="#ff6b8a" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="-15" y="-15" width="31" height="28" rx="9" fill="#b79cff"/><circle cx="6" cy="-4" r="4.600" fill="#fff"/><circle cx="7.600" cy="-4" r="2.300" fill="#1b1036"/></g>`,
   );
-  return `<g class="serpent"><g transform="translate(0 586)">${parts.join("")}</g></g>`;
+  return `<g class="serpent"><g transform="translate(0 569)">${parts.join("")}</g></g>`;
 }
 
 // ---------- put it together ----------
@@ -635,7 +609,6 @@ const STYLE = `
 @keyframes puff{0%{transform:none;opacity:0}12%{opacity:.5}100%{transform:translate(-95px,-74px) scale(2.900);opacity:0}}
 @keyframes sweep{0%{transform:scaleX(1);opacity:.85}25%{transform:scaleX(0);opacity:1}50%{transform:scaleX(-1);opacity:.85}75%{transform:scaleX(0);opacity:.35}100%{transform:scaleX(1);opacity:.85}}
 @keyframes flash{0%,14%,36%,100%{opacity:.35;transform:scale(.55)}25%{opacity:1;transform:scale(1.500)}}
-@keyframes shift{0%,100%{transform:translateX(-4px)}50%{transform:translateX(5px)}}
 @keyframes foam{0%,100%{transform:none}50%{transform:scale(1.060,1.350)}}
 @keyframes spray{0%{transform:translate(-8px,14px);opacity:0}30%{opacity:.9}100%{transform:translate(9px,8px);opacity:0}}
 @keyframes swell{0%,90%,100%{transform:none}95%{transform:scaleY(1.075)}}
@@ -643,6 +616,7 @@ const STYLE = `
 @keyframes swim{0%{transform:translateX(-60px)}48%,100%{transform:translateX(1560px)}}
 @keyframes hump{0%,100%{transform:translateY(var(--up))}50%{transform:translateY(var(--down))}}
 @keyframes nod{0%,100%{transform:translateY(-21px) rotate(-7deg)}50%{transform:translateY(-7px) rotate(5deg)}}
+@keyframes cue{50%{transform:translateX(6px)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes cloud{0%,100%{transform:translateX(50px)}50%{transform:translateX(-90px)}}
 @keyframes glide{0%,100%{transform:none}50%{transform:translate(46px,-16px)}}
@@ -653,7 +627,6 @@ const STYLE = `
 .ray{animation:shimmer 7s ease-in-out infinite}.r1{animation-delay:-2.100s;animation-duration:9s}.r2{animation-delay:-4s;animation-duration:6s}.r3{animation-delay:-5.300s;animation-duration:11s}
 .col{animation:load .95s cubic-bezier(.3,.05,.45,1) backwards,swell 16s ease-in-out infinite}
 .col,.placed{transform-origin:0 453px}
-.halos{animation:show 1.400s 3.700s ease-out backwards}
 .ship{animation:bob 9s 13s ease-in-out infinite;transform-origin:640px 520px}
 .fly{animation:fly 13s ease-in-out backwards}
 .sling{opacity:0;animation:sling 13s linear}
@@ -664,24 +637,24 @@ const STYLE = `
 .cloth{animation:cloth 1.300s ease-in-out infinite}
 .smoke circle{animation:puff 8.500s linear infinite;transform-origin:70px 300px;opacity:0}
 .beam{animation:sweep 9s ease-in-out infinite}.back{animation-delay:-4.500s}.flash{animation:flash 9s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
-.win{animation:shimmer 13s ease-in-out infinite}.w1{animation-duration:19s;animation-delay:-6s}.w2{animation-duration:16s;animation-delay:-11s}
-.ref{animation:shift 3.600s ease-in-out infinite,show 2.600s 1.800s ease-in backwards}.f1{animation-delay:-1.300s,2s;animation-duration:4.400s,2.600s}.f2{animation-delay:-2.600s,2.200s;animation-duration:5.200s,2.600s}
+.ref{animation:show 2.600s 1.800s ease-in backwards}
 .gl{animation:twinkle 3.400s ease-in-out infinite}.g1{animation-delay:-1.100s}.g2{animation-delay:-2.300s}
 .foam{animation:foam 2.300s ease-in-out infinite;transform-box:fill-box;transform-origin:center bottom}.o2{animation-delay:-.8s}.o3{animation-delay:-1.500s}
 .spray{opacity:0;animation:spray 2.100s ease-out infinite}
+.cue{animation:cue 1.800s ease-in-out infinite}
 .shoot{opacity:0;animation:shoot 19s 6s linear infinite}
 .serpent{transform:translateX(-60px);animation:swim 42s 14s linear infinite}
 .hump{animation:hump 2s ease-in-out infinite}.head{animation-name:nod}.tongue{animation:blink 1.300s linear infinite}
 .wheel{animation:spin 50s linear infinite}
 .cloud{animation:cloud ease-in-out infinite}.gull{animation:glide 15s ease-in-out infinite}.flap{animation:flap .55s ease-in-out infinite alternate}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.serpent{transform:translateX(640px)}}
 `;
 
 // A browser does not always tell a picture that the reader asked for less
 // motion, so the README picks the still version itself.
 const STILL = "*{animation:none!important}.serpent{transform:translateX(640px)}";
 
-export function renderVoyage(input, themeName, { still = false } = {}) {
+export function renderVoyage(input, themeName, { still = false, interactive = false } = {}) {
   const t = THEMES[themeName];
   const night = themeName === "dark";
   const days = input.map((day) => ({ ...day }));
@@ -689,32 +662,24 @@ export function renderVoyage(input, themeName, { still = false } = {}) {
   const weeks = stacks(days);
   const shown = weeks.flat().filter(Boolean);
   const total = shown.reduce((sum, day) => sum + day.count, 0);
-  const best = shown.reduce((a, b) => (b.count > a.count ? b : a));
-
-  const heat = (count) => (count / Math.max(1, best.count)) ** 0.5;
-  const colorOf = (count) => ramp(t.ramp, heat(count));
+  const most = Math.max(1, ...shown.map((day) => day.count));
+  const colorOf = (count) => ramp(t.ramp, (count / most) ** 0.5);
 
   const today = days.at(-1);
   const todaySlot = slot(weeks.length - 1, weeks.at(-1).length - 1);
   const todayColor = today.count ? colorOf(today.count) : null; // nothing yet: an empty frame
-  const heli = helicopter(todayColor, night, todaySlot, swellDelay(weeks.length - 1));
-  const vessel = ship(t, night, weeks);
+  const heli = helicopter(todayColor, night, todaySlot, swellDelay(weeks.length - 1), interactive && today.date);
+  const vessel = ship(t, night, weeks, interactive);
 
-  const number = total.toLocaleString("en-US");
-  const bestLabel = `${best.count.toLocaleString("en-US")} on ${Number(best.date.slice(8))} ${MONTHS[Number(best.date.slice(5, 7)) - 1]}`;
-  const numberWidth = measure("display", number, 34);
-  const heaviest = `heaviest day: ${bestLabel}`;
-  const legendX = W - 56 - measure("text", heaviest, 18) - 12 - 7 * 15;
-  const legend = Array.from({ length: 7 }, (_, i) => {
-    const x = r1(legendX + i * 15);
-    return `<path fill="${ramp(t.ramp, i / 6)}" d="M${x} 606h13.500v12h-13.500z"/>`;
-  }).join("");
-  const caption = night ? t.sub : "#ffffff";
+  const number = about(total);
+  const label = `Mattias Åsell. Building Ankra in Stockholm. ${number} contributions drawn as containers on a ship, one per day.`;
 
   const defs = [
     gradient("sky", t.sky.map((c, i) => [i / (t.sky.length - 1), c])),
     gradient("sea", t.water.map((c, i) => [i / (t.water.length - 1), c])),
     gradient("hull", t.hull.map((c, i) => [i, c])),
+    gradient("fadeDown", [[0, "#ffffff"], [1, "#000000"]]),
+    `<mask id="fade" maskUnits="userSpaceOnUse" x="180" y="528" width="980" height="50"><path fill="url(#fadeDown)" d="M180 530H1160V576H180z"/></mask>`,
     `<clipPath id="hullClip"><path d="M38 444H190L198 453H1142L1158 443L1252 431C1240 462 1216 490 1204 520L1200 540H78C56 524 42 500 38 470Z"/></clipPath>`,
     `<clipPath id="frame"><rect width="${W}" height="${H}" rx="18"/></clipPath>`,
     glow("puff", night ? "#9db0cf" : "#ffffff", 0.7),
@@ -723,7 +688,6 @@ export function renderVoyage(input, themeName, { still = false } = {}) {
           glow("green", "#4dffb4", 0.75, ' fx=".5" fy=".86"'),
           glow("teal", "#35d6d0", 0.65, ' fx=".5" fy=".86"'),
           glow("violet", "#9a6bff", 0.6, ' fx=".5" fy=".8"'),
-          glow("hot", "#ffb25e", 0.2),
           glow("lamp", "#fff0bd", 0.95),
           gradient("beam", [[0, "#fff1c2", 0.62], [0.35, "#ffeebb", 0.2], [1, "#ffeebb", 0]], 'x1="0" y1="0" x2="1" y2="0"'),
           gradient("trail", [[0, "#ffffff", 0], [1, "#ffffff"]], 'gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="-120" y2="34"'),
@@ -731,33 +695,38 @@ export function renderVoyage(input, themeName, { still = false } = {}) {
       : glow("sun", "#fff3b8", 0.95),
   ].join("");
 
-  const label = `Mattias Åsell. Building Ankra in Stockholm. ${number} contributions drawn as containers on a ship, one per day.`;
+  const cue = "Come aboard";
+  const cueX = W - 84 - measure("text", cue, 22);
+  const words = interactive
+    ? ""
+    : [
+        text("display", "Mattias Åsell", 76, 54, 120, { fill: t.title, spacing: -12 }),
+        text("text", "Building Ankra in Stockholm", 30, 57, 164, { fill: t.sub }),
+        text("text", `${number} contributions on board, one container per day`, 22, 57, 621, { fill: night ? t.sub : "#ffffff" }),
+        text("text", cue, 22, cueX, 621, { fill: "#ffffff" }),
+        `<path class="cue" d="M${W - 76} 614h17m-6.500-6.500l6.500 6.500l-6.500 6.500" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/>`,
+      ].join("");
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${label}">`,
-    `<title>${label}</title><style>${STYLE.replace(/\n/g, "")}${heli.css}${still ? STILL : ""}</style><defs>${defs}</defs>`,
-    `<g clip-path="url(#frame)">`,
+    `${interactive ? "" : `<title>${label}</title>`}<style>${STYLE.replace(/\n/g, "")}${heli.css}${still ? STILL : ""}</style><defs>${defs}</defs>`,
+    interactive ? "<g>" : `<g clip-path="url(#frame)">`,
+    interactive ? `<path fill="${t.sky[0]}" d="M0-900H${W}V1H0z"/>` : "",
     `<path fill="url(#sky)" d="M0 0H${W}V${HORIZON + 4}H0z"/>`,
     night ? nightSky() : daySky(),
     city(t, night),
     `<path fill="url(#sea)" d="M0 ${HORIZON}H${W}V${H}H0z"/>`,
-    glints(t.crest, 60, 17, HORIZON + 6, 420, night ? 0.28 : 0.5),
+    glints(t.crest, 22, 17, HORIZON + 8, 420, night ? 0.24 : 0.45),
     islands(t, night),
-    `<g class="ship">${vessel.back}${vessel.front}${cargo(weeks, colorOf, heat, t, night)}${heli.placed}</g>`,
+    `<g class="ship">${vessel.back}${vessel.front}<g class="cargo">${cargo(weeks, colorOf, t, night, interactive)}${heli.placed}</g></g>`,
     wave(WATERLINE + 4, 7, 160, t.waves[0], 7, t.crest),
     vessel.foam,
     reflections(weeks, colorOf, night),
-    wave(566, 9, 220, t.waves[1], 8, t.crest).replace('<path d=', '<path fill-opacity=".72" d='),
     serpent(),
-    wave(594, 9, 290, t.waves[2], 9, t.crest),
+    wave(576, 9, 260, t.waves[2], 10, t.crest),
+    interactive ? `<path fill="${t.waves[2]}" d="M0 ${H}H${W}V1700H0z"/>` : "",
     heli.body,
-    text("display", "Mattias Åsell", 76, 54, 116, { fill: t.title, spacing: -12 }),
-    text("text", "Building Ankra in Stockholm", 29, 57, 158, { fill: t.sub }),
-    text("text", "You build it, Ankra keeps it running.", 23, 57, 191, { fill: night ? t.muted : t.sub }),
-    text("display", number, 34, 56, 623, { fill: night ? "#ffffff" : "#ffffff" }),
-    text("text", "contributions on board, one container per day", 21, 56 + numberWidth + 12, 622, { fill: caption }),
-    legend,
-    text("text", heaviest, 18, W - 56, 619, { fill: caption, anchor: "end" }),
+    words,
     `</g></svg>`,
   ].join("");
 }
