@@ -23,11 +23,13 @@ jobs:
       - uses: actions/checkout@v7
 
       # GitHub's calendar page answers 503 now and then. The build retries, and
-      # if it never answers it redraws from the calendar published last time.
+      # if it never answers it redraws from the calendar published last time,
+      # as long as that one is at most three days old.
       - name: get the last good calendar
         run: |
-          git fetch --depth 1 origin output
-          git show FETCH_HEAD:calendar.json > "$RUNNER_TEMP/last-good.json" || rm -f "$RUNNER_TEMP/last-good.json"
+          git fetch --depth 1 origin output &&
+            git show FETCH_HEAD:calendar.json > "$RUNNER_TEMP/last-good.json" ||
+            rm -f "$RUNNER_TEMP/last-good.json"
 
       - name: draw
         run: node scripts/build.mjs "$GITHUB_REPOSITORY_OWNER" "$RUNNER_TEMP/dist" "$RUNNER_TEMP/last-good.json"

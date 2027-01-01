@@ -405,6 +405,13 @@ function container(x, y, color, night) {
 // the swell starts once the last container is down, and rolls from stern to bow
 const swellDelay = (col) => (1 + col * 0.06).toFixed(2);
 
+const openColor = (night) => (night ? "#0a1226" : "#dfe8f1");
+
+function emptyFrame(x, y, night) {
+  const { w, h } = CARGO;
+  return `<path fill="${openColor(night)}" stroke="${night ? "#3c4c78" : "#9fb2c8"}" stroke-width="1" d="M${r1(x + 0.5)} ${r1(y + 0.5)}h${w - 1}v${h - 1}h-${w - 1}zM${r1(x + 1)} ${r1(y + 1)}l${w - 2} ${h - 2}M${r1(x + w - 1)} ${r1(y + 1)}l-${w - 2} ${h - 2}"/>`;
+}
+
 function cargo(weeks, colorOf, heat, t, night) {
   const { w, h, dx, dy, px } = CARGO;
   const heights = weeks.map((week) => week.length);
@@ -417,7 +424,7 @@ function cargo(weeks, colorOf, heat, t, night) {
       const [x, y] = slot(col, row);
       if (day.last) continue; // the helicopter brings this one
       const color = day.count ? colorOf(day.count) : null;
-      const open = color ?? (night ? "#0a1226" : "#dfe8f1");
+      const open = color ?? openColor(night);
       if ((heights[col + 1] ?? 0) <= row || weeks[col + 1]?.[row]?.last)
         parts.push(`<path fill="${mix(open, "#000000", 0.42)}" d="M${r1(x + w)} ${r1(y)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/>`);
       if (row === week.length - 1 || week[row + 1]?.last)
@@ -428,12 +435,10 @@ function cargo(weeks, colorOf, heat, t, night) {
           halos.push(`<circle cx="${r1(x + w / 2)}" cy="${r1(y + h / 2)}" r="${r1(18 + 26 * heat(day.count))}" fill="url(#hot)"/>`);
       } else {
         // a day off is an empty frame, so the stack above it still stands
-        parts.push(
-          `<path fill="${open}" stroke="${night ? "#3c4c78" : "#9fb2c8"}" stroke-width="1" d="M${r1(x + 0.5)} ${r1(y + 0.5)}h${w - 1}v${h - 1}h-${w - 1}zM${r1(x + 1)} ${r1(y + 1)}l${w - 2} ${h - 2}M${r1(x + w - 1)} ${r1(y + 1)}l-${w - 2} ${h - 2}"/>`,
-        );
+        parts.push(emptyFrame(x, y, night));
       }
     }
-    const rows = week.filter((d) => d && !d.last).length;
+    const rows = week.findLastIndex((d) => d && !d.last) + 1;
     const [bx, by] = slot(col, rows - 1);
     const backing = rows ? `<path fill="${night ? "#0a1024" : "#a8743f"}" d="M${r1(bx)} ${r1(by + 1)}h${px}V${DECK}h-${px}z"/>` : "";
     return { body: backing + parts.join(""), halos: halos.join(""), col };
@@ -565,14 +570,15 @@ function ship(t, night, weeks) {
 
 const CABLE = 64;
 
-function helicopter(color, night, slotAt, swell) {
+function helicopter(load, night, slotAt, swell) {
+  const color = load ?? openColor(night);
   const [x, y] = slotAt;
   const hold = 148;
   const drop = r1(y - CABLE - hold);
   const cx = x + CARGO.w / 2;
   const box = (px, py) => {
     const { w, h, dx, dy } = CARGO;
-    return `<path fill="${mix(color, "#000000", 0.42)}" d="M${r1(px + w)} ${r1(py)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/><path fill="${mix(color, "#ffffff", 0.3)}" d="M${r1(px)} ${r1(py)}l${dx} ${dy}h${w}l-${dx} ${-dy}z"/>${container(px, py, color, night)}`;
+    return `<path fill="${mix(color, "#000000", 0.42)}" d="M${r1(px + w)} ${r1(py)}l${dx} ${dy}v${h}l-${dx} ${-dy}z"/><path fill="${mix(color, "#ffffff", 0.3)}" d="M${r1(px)} ${r1(py)}l${dx} ${dy}h${w}l-${dx} ${-dy}z"/>${load ? container(px, py, color, night) : emptyFrame(px, py, night)}`;
   };
   const body = night ? "#e8edf7" : "#ffffff";
   const aircraft = [
@@ -690,7 +696,7 @@ export function renderVoyage(input, themeName, { still = false } = {}) {
 
   const today = days.at(-1);
   const todaySlot = slot(weeks.length - 1, weeks.at(-1).length - 1);
-  const todayColor = today.count ? colorOf(today.count) : t.ramp[0];
+  const todayColor = today.count ? colorOf(today.count) : null; // nothing yet: an empty frame
   const heli = helicopter(todayColor, night, todaySlot, swellDelay(weeks.length - 1));
   const vessel = ship(t, night, weeks);
 
