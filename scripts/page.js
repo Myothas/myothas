@@ -140,7 +140,8 @@ function pick(date, { bring = false } = {}) {
 
   const day = days.find((d) => d.date === date);
   const big = document.createElement("b");
-  big.textContent = count(day.count);
+  const today = date === new Date().toISOString().slice(0, 10);
+  big.textContent = count(day.count) + (today ? " so far" : "");
   tip.replaceChildren(big, dayName(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   if (bring) {
     const at = box.getBoundingClientRect();
