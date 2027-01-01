@@ -1,0 +1,43 @@
+name: load the ship
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: load-the-ship
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # GitHub's calendar page answers 503 now and then. The build retries, and
+      # if it never answers it redraws from the calendar published last time.
+      - name: get the last good calendar
+        run: |
+          git fetch --depth 1 origin output
+          git show FETCH_HEAD:calendar.json > "$RUNNER_TEMP/last-good.json" || rm -f "$RUNNER_TEMP/last-good.json"
+
+      - name: draw
+        run: node scripts/build.mjs "$GITHUB_REPOSITORY_OWNER" "$RUNNER_TEMP/dist" "$RUNNER_TEMP/last-good.json"
+
+      - name: publish to the output branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          git init --quiet --initial-branch output
+          git add --all
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet --message "Load the ship"
+          git push --quiet --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" output
